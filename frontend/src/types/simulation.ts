@@ -43,6 +43,17 @@ export interface NeuroLabSettings {
   showIntermediateTerms: boolean
 }
 
+export interface AuthUser {
+  id: number
+  username: string
+  displayName: string
+}
+
+export interface AuthSession {
+  token: string
+  user: AuthUser
+}
+
 export interface NeuroLabStats {
   simulationsRun: number
   problemsSolved: number

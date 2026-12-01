@@ -1,11 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlmodel import SQLModel, create_engine
-from .routers import rnn, lstm, gru, seq2seq, practice
+from .db import init_db
+from .routers import auth, rnn, lstm, gru, seq2seq, practice
 
-# Create SQLite DB (in ./data.db)
-engine = create_engine('sqlite:///./data.db')
-SQLModel.metadata.create_all(engine)
+init_db()
 
 app = FastAPI(title='NeuroLab Backend', version='0.1.0')
 
@@ -17,6 +15,7 @@ app.add_middleware(
     allow_headers=['*'],
 )
 
+app.include_router(auth.router, prefix='/api/v1/auth')
 app.include_router(rnn.router, prefix='/api/v1/rnn')
 app.include_router(lstm.router, prefix='/api/v1/lstm')
 app.include_router(gru.router, prefix='/api/v1/gru')

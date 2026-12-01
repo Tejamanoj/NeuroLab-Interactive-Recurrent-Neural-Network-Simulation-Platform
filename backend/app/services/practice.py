@@ -1,14 +1,51 @@
+import json
 import random
 import uuid
 from typing import Dict, List, Optional
 import numpy as np
+from sqlmodel import Session
+from ..db import PracticeProblem, engine, ensure_db
 from ..simulations.rnn import compute_rnn_step, compute_rnn_sequence
 from ..simulations.lstm import compute_lstm_step, sigmoid
 from ..simulations.gru import compute_gru_step
 
 
-# In-memory store for generated problems (keyed by problem_id)
+# In-memory cache + DB persistence for generated problems (keyed by problem_id)
 _PROBLEM_STORE: Dict[str, Dict] = {}
+
+
+def _save_problem(problem: Dict) -> None:
+    _PROBLEM_STORE[problem["problem_id"]] = problem
+    try:
+        ensure_db()
+        with Session(engine) as session:
+            existing = session.get(PracticeProblem, problem["problem_id"])
+            payload = json.dumps(problem)
+            if existing:
+                existing.payload_json = payload
+            else:
+                session.add(PracticeProblem(problem_id=problem["problem_id"], payload_json=payload))
+            session.commit()
+    except Exception:
+        # Keep in-memory cache working even if DB is temporarily unavailable
+        pass
+
+
+def _load_problem(problem_id: str) -> Optional[Dict]:
+    prob = _PROBLEM_STORE.get(problem_id)
+    if prob:
+        return prob
+    try:
+        ensure_db()
+        with Session(engine) as session:
+            row = session.get(PracticeProblem, problem_id)
+            if row:
+                prob = json.loads(row.payload_json)
+                _PROBLEM_STORE[problem_id] = prob
+                return prob
+    except Exception:
+        pass
+    return None
 
 
 def _r(val: float) -> float:
@@ -312,7 +349,7 @@ def generate_practice_problem(
         "expected_answer": float(answer),
         "steps": steps,
     }
-    _PROBLEM_STORE[pid] = problem
+    _save_problem(problem)
 
     return {
         "problem_id": pid,
@@ -324,7 +361,7 @@ def generate_practice_problem(
 
 
 def get_problem_hint(problem_id: str) -> Optional[str]:
-    prob = _PROBLEM_STORE.get(problem_id)
+    prob = _load_problem(problem_id)
     return prob["hint"] if prob else None
 
 
@@ -333,7 +370,7 @@ def evaluate_practice_answer(
     user_answer: float,
     tolerance: float = 0.02,
 ) -> Optional[Dict]:
-    prob = _PROBLEM_STORE.get(problem_id)
+    prob = _load_problem(problem_id)
     if not prob:
         return None
 

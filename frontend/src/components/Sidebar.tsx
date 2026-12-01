@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   Cpu,
@@ -13,7 +13,15 @@ import {
   Menu,
   X,
   BrainCircuit,
+  LogIn,
+  LogOut,
+  User,
 } from 'lucide-react'
+import {
+  AUTH_UPDATED_EVENT,
+  getAuthSession,
+  logoutUser,
+} from '../services/storage'
 
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -28,7 +36,26 @@ const navItems = [
 ]
 
 export default function Sidebar() {
+  const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [session, setSession] = useState(() => getAuthSession())
+
+  useEffect(() => {
+    const onAuthChange = () => setSession(getAuthSession())
+    window.addEventListener(AUTH_UPDATED_EVENT, onAuthChange)
+    return () => window.removeEventListener(AUTH_UPDATED_EVENT, onAuthChange)
+  }, [])
+
+  const handleLogout = () => {
+    logoutUser()
+    setMobileOpen(false)
+    navigate('/login', { replace: true })
+  }
+
+  const handleSignIn = () => {
+    setMobileOpen(false)
+    navigate('/login')
+  }
 
   const navContent = (
     <div className="flex flex-col h-full">
@@ -83,16 +110,47 @@ export default function Sidebar() {
         })}
       </div>
 
-      {/* Footer badge */}
-      <div className="p-3 mt-auto border-t border-white/[0.08]">
-        <div className="rounded-lg bg-white/[0.03] border border-white/[0.06] px-3 py-2.5">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-            NumPy + PyTorch Engine
+      {/* Account & Engine Footer */}
+      <div className="p-3 mt-auto border-t border-white/[0.08] space-y-2">
+        <div className="rounded-lg bg-white/[0.04] border border-white/[0.08] px-3 py-2.5 space-y-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-accentBlue/20 border border-accentBlue/30 flex items-center justify-center text-accentCyan shrink-0">
+              <User size={15} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-white truncate">
+                {session ? session.user.displayName : 'Guest Session'}
+              </div>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    session ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
+                />
+                <span className="truncate">
+                  {session ? `@${session.user.username} · Synced` : 'Browser only'}
+                </span>
+              </div>
+            </div>
           </div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Exact scalar &amp; sequence forward pass
-          </p>
+
+          {session ? (
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white/[0.04] hover:bg-rose-500/15 border border-white/[0.08] hover:border-rose-500/30 text-[11px] font-medium text-slate-300 hover:text-rose-200 transition-colors"
+            >
+              <LogOut size={13} />
+              Sign Out
+            </button>
+          ) : (
+            <button
+              onClick={handleSignIn}
+              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-accentBlue/20 hover:bg-accentBlue/30 border border-accentBlue/35 text-[11px] font-medium text-accentCyan transition-colors"
+            >
+              <LogIn size={13} />
+              Sign In to Save Progress
+            </button>
+          )}
         </div>
       </div>
     </div>

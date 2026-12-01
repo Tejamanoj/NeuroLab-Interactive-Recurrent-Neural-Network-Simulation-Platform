@@ -16,7 +16,13 @@ import {
   Calculator,
   Scale,
 } from 'lucide-react'
-import { getSettings, getStats } from '../services/storage'
+import {
+  AUTH_UPDATED_EVENT,
+  STATS_UPDATED_EVENT,
+  getAuthSession,
+  getSettings,
+  getStats,
+} from '../services/storage'
 import { NeuroLabStats } from '../types/simulation'
 
 interface ArchCard {
@@ -87,14 +93,28 @@ const TOTAL_THEORY_TOPICS = 15
 export default function Dashboard() {
   const navigate = useNavigate()
   const [stats, setStats] = useState<NeuroLabStats>(getStats())
+  const [session, setSession] = useState(() => getAuthSession())
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null)
 
   useEffect(() => {
-    setStats(getStats())
+    const refreshStats = () => setStats(getStats())
+    const refreshAuth = () => {
+      setSession(getAuthSession())
+      setStats(getStats())
+    }
+    refreshStats()
+    window.addEventListener(STATS_UPDATED_EVENT, refreshStats)
+    window.addEventListener(AUTH_UPDATED_EVENT, refreshAuth)
+
     const { apiBaseUrl } = getSettings()
     fetch(`${apiBaseUrl}/`)
       .then((res) => setBackendOnline(res.ok))
       .catch(() => setBackendOnline(false))
+
+    return () => {
+      window.removeEventListener(STATS_UPDATED_EVENT, refreshStats)
+      window.removeEventListener(AUTH_UPDATED_EVENT, refreshAuth)
+    }
   }, [])
 
   const learningPercent = Math.round(
@@ -132,7 +152,7 @@ export default function Dashboard() {
                 : 'Checking simulation engine...'}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Welcome to NeuroLab
+              {session ? `Welcome back, ${session.user.displayName}` : 'Welcome to NeuroLab'}
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
               Interactive Recurrent Neural Network Simulation Platform. Inspect every

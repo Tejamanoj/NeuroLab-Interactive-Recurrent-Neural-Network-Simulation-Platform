@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Calculator,
   Sparkles,
@@ -7,7 +7,13 @@ import {
   XCircle,
   RotateCcw,
 } from 'lucide-react'
-import { getSettings, recordPracticeAttempt } from '../services/storage'
+import {
+  STATS_UPDATED_EVENT,
+  getSettings,
+  getStats,
+  getUserStorageSuffix,
+  recordPracticeAttempt,
+} from '../services/storage'
 
 interface ParamItem {
   name: string
@@ -33,17 +39,67 @@ interface EvaluationResult {
   steps: string[]
 }
 
-export default function PracticeLab() {
-  const [arch, setArch] = useState<'rnn' | 'lstm' | 'gru' | 'seq2seq'>('rnn')
-  const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced' | 'challenge'>('beginner')
-  const [tolerance, setTolerance] = useState<number>(0.02)
+interface PersistedPracticeState {
+  arch: 'rnn' | 'lstm' | 'gru' | 'seq2seq'
+  difficulty: 'beginner' | 'intermediate' | 'advanced' | 'challenge'
+  tolerance: number
+  problem: ProblemData | null
+  hint: string | null
+  answerInput: string
+  evaluation: EvaluationResult | null
+}
 
-  const [problem, setProblem] = useState<ProblemData | null>(null)
-  const [hint, setHint] = useState<string | null>(null)
-  const [answerInput, setAnswerInput] = useState<string>('')
-  const [evaluation, setEvaluation] = useState<EvaluationResult | null>(null)
+function getPracticeStorageKey(): string {
+  return `neurolab_practice_state_v1_${getUserStorageSuffix()}`
+}
+
+function loadPracticeState(): Partial<PersistedPracticeState> {
+  try {
+    const raw = localStorage.getItem(getPracticeStorageKey())
+    return raw ? (JSON.parse(raw) as Partial<PersistedPracticeState>) : {}
+  } catch {
+    return {}
+  }
+}
+
+export default function PracticeLab() {
+  const [initial] = useState<Partial<PersistedPracticeState>>(() => loadPracticeState())
+  const [arch, setArch] = useState<'rnn' | 'lstm' | 'gru' | 'seq2seq'>(initial.arch ?? 'rnn')
+  const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced' | 'challenge'>(
+    initial.difficulty ?? 'beginner'
+  )
+  const [tolerance, setTolerance] = useState<number>(initial.tolerance ?? 0.02)
+
+  const [problem, setProblem] = useState<ProblemData | null>(initial.problem ?? null)
+  const [hint, setHint] = useState<string | null>(initial.hint ?? null)
+  const [answerInput, setAnswerInput] = useState<string>(initial.answerInput ?? '')
+  const [evaluation, setEvaluation] = useState<EvaluationResult | null>(initial.evaluation ?? null)
+  const [stats, setStats] = useState(() => getStats())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const onStatsChange = () => setStats(getStats())
+    window.addEventListener(STATS_UPDATED_EVENT, onStatsChange)
+    return () => window.removeEventListener(STATS_UPDATED_EVENT, onStatsChange)
+  }, [])
+
+  useEffect(() => {
+    try {
+      const state: PersistedPracticeState = {
+        arch,
+        difficulty,
+        tolerance,
+        problem,
+        hint,
+        answerInput,
+        evaluation,
+      }
+      localStorage.setItem(getPracticeStorageKey(), JSON.stringify(state))
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [arch, difficulty, tolerance, problem, hint, answerInput, evaluation])
 
   const generateProblem = async () => {
     setLoading(true)
@@ -129,10 +185,19 @@ export default function PracticeLab() {
           </div>
         </div>
 
-        <button onClick={generateProblem} disabled={loading} className="neuro-btn-primary">
-          <Sparkles size={16} />
-          Generate Problem
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs font-mono text-emerald-300">
+            <CheckCircle2 size={14} className="text-emerald-400" />
+            <span>
+              {stats.problemsSolved} Solved / {stats.problemsAttempted} Attempted
+            </span>
+          </div>
+
+          <button onClick={generateProblem} disabled={loading} className="neuro-btn-primary">
+            <Sparkles size={16} />
+            Generate Problem
+          </button>
+        </div>
       </div>
 
       {/* Mode & Category Controls */}

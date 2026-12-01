@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BookOpen, CheckCircle2, Circle, HelpCircle } from 'lucide-react'
-import { getStats, toggleTopicCompleted } from '../services/storage'
+import { STATS_UPDATED_EVENT, getStats, toggleTopicCompleted } from '../services/storage'
 
 interface Topic {
   id: string
@@ -191,6 +191,12 @@ export default function TheoryCenter() {
   )
   const [completed, setCompleted] = useState<string[]>(() => getStats().completedTopics)
   const [showAnswer, setShowAnswer] = useState(false)
+
+  useEffect(() => {
+    const syncCompleted = () => setCompleted(getStats().completedTopics)
+    window.addEventListener(STATS_UPDATED_EVENT, syncCompleted)
+    return () => window.removeEventListener(STATS_UPDATED_EVENT, syncCompleted)
+  }, [])
 
   useEffect(() => {
     const paramTopic = searchParams.get('topic')
