@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BrainCircuit,
@@ -8,15 +8,8 @@ import {
   UserPlus,
   ArrowRight,
   ShieldCheck,
-  Server,
 } from 'lucide-react'
-import {
-  continueAsGuest,
-  getSettings,
-  loginUser,
-  registerUser,
-  saveSettings,
-} from '../services/storage'
+import { continueAsGuest, loginUser, registerUser } from '../services/storage'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -27,37 +20,6 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const [apiUrl, setApiUrl] = useState(() => getSettings().apiBaseUrl)
-  const [editingUrl, setEditingUrl] = useState(false)
-  const [urlDraft, setUrlDraft] = useState(() => getSettings().apiBaseUrl)
-  const [backendState, setBackendState] = useState<'checking' | 'online' | 'offline'>('checking')
-
-  const checkBackend = async (targetUrl: string) => {
-    setBackendState('checking')
-    try {
-      const cleaned = targetUrl.trim().replace(/\/+$/, '')
-      const resp = await fetch(`${cleaned}/`)
-      setBackendState(resp.ok ? 'online' : 'offline')
-    } catch {
-      setBackendState('offline')
-    }
-  }
-
-  useEffect(() => {
-    void checkBackend(apiUrl)
-  }, [apiUrl])
-
-  const handleSaveBackendUrl = () => {
-    const cleaned = urlDraft.trim().replace(/\/+$/, '')
-    if (!cleaned) return
-    const current = getSettings()
-    saveSettings({ ...current, apiBaseUrl: cleaned })
-    setApiUrl(cleaned)
-    setUrlDraft(cleaned)
-    setEditingUrl(false)
-    setError(null)
-  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -80,7 +42,7 @@ export default function Login() {
       const msg = err instanceof Error ? err.message : 'Authentication failed'
       if (msg.toLowerCase().includes('failed to fetch')) {
         setError(
-          `Could not reach backend server (${apiUrl}). Check the URL below or wait ~30s if Render Free Tier is waking up.`
+          'Could not reach server. If it was asleep, wait ~30s for it to wake up and try again.'
         )
       } else {
         setError(msg)
@@ -232,57 +194,6 @@ export default function Login() {
             Continue as Guest (this browser only)
             <ArrowRight size={14} />
           </button>
-
-          {/* Backend status & quick URL editor */}
-          <div className="rounded-lg bg-white/[0.03] border border-white/[0.06] p-2.5 space-y-2">
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Server size={12} className="text-slate-400 shrink-0" />
-                <span
-                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                    backendState === 'online'
-                      ? 'bg-emerald-400'
-                      : backendState === 'offline'
-                      ? 'bg-amber-400'
-                      : 'bg-slate-400 animate-pulse'
-                  }`}
-                />
-                <span className="text-slate-400 truncate" title={apiUrl}>
-                  {backendState === 'online'
-                    ? `Backend online (${apiUrl})`
-                    : backendState === 'offline'
-                    ? `Unreachable: ${apiUrl}`
-                    : `Checking ${apiUrl}...`}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingUrl((v) => !v)}
-                className="text-accentCyan hover:underline shrink-0 font-medium"
-              >
-                {editingUrl ? 'Cancel' : 'Change URL'}
-              </button>
-            </div>
-
-            {editingUrl && (
-              <div className="flex gap-2">
-                <input
-                  type="url"
-                  value={urlDraft}
-                  onChange={(e) => setUrlDraft(e.target.value)}
-                  placeholder="https://your-backend.onrender.com"
-                  className="neuro-input !py-1.5 !text-xs flex-1"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveBackendUrl}
-                  className="neuro-btn-primary !py-1.5 !px-3 !text-xs"
-                >
-                  Save
-                </button>
-              </div>
-            )}
-          </div>
 
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
             <ShieldCheck size={13} className="text-emerald-400" />
