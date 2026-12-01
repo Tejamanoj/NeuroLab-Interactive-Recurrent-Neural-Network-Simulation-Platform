@@ -8,6 +8,6 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
-    outDir: '../backend/static', // optional static serve dir
+    outDir: 'dist',
   },
 })

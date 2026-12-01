@@ -3,10 +3,12 @@ import { ArchitectureId, NeuroLabSettings, NeuroLabStats } from '../types/simula
 const SETTINGS_KEY = 'neurolab_settings_v1'
 const STATS_KEY = 'neurolab_stats_v1'
 
+const envApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
+
 export const DEFAULT_SETTINGS: NeuroLabSettings = {
   precision: 4,
   defaultSpeedMs: 900,
-  apiBaseUrl: 'http://127.0.0.1:8000',
+  apiBaseUrl: envApiBaseUrl || 'http://127.0.0.1:8000',
   showIntermediateTerms: true,
 }
 
