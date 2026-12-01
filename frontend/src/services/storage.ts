@@ -101,14 +101,28 @@ export function getSettings(): NeuroLabSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY)
     if (!raw) return DEFAULT_SETTINGS
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) }
+    const parsed = JSON.parse(raw) as Partial<NeuroLabSettings>
+    const storedUrl = (parsed.apiBaseUrl ?? '').trim().replace(/\/+$/, '')
+    const resolvedUrl =
+      envApiBaseUrl && (!storedUrl || storedUrl === 'http://127.0.0.1:8000')
+        ? envApiBaseUrl
+        : storedUrl || DEFAULT_SETTINGS.apiBaseUrl
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      apiBaseUrl: resolvedUrl,
+    }
   } catch {
     return DEFAULT_SETTINGS
   }
 }
 
 export function saveSettings(settings: NeuroLabSettings): void {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  const cleaned: NeuroLabSettings = {
+    ...settings,
+    apiBaseUrl: settings.apiBaseUrl.trim().replace(/\/+$/, '') || DEFAULT_SETTINGS.apiBaseUrl,
+  }
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(cleaned))
 }
 
 export function getStats(): NeuroLabStats {
