@@ -13,26 +13,12 @@ os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB.as_posix()}"
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from fastapi import HTTPException
-from sqlmodel import Session
-from app.db import engine, init_db
-from app.routers.auth import (
-    LoginRequest,
-    ProgressPayload,
-    RecentSimulationItem,
-    RegisterRequest,
-    get_current_user,
-    get_progress,
-    login,
-    register,
-    reset_progress,
-    update_progress,
-)
 from app.simulations.rnn import compute_rnn_step, compute_rnn_sequence
 from app.simulations.lstm import compute_lstm_step, compute_lstm_sequence
 from app.simulations.gru import compute_gru_step, compute_gru_sequence
 from app.simulations.seq2seq import run_seq2seq_simulation
 from app.services.practice import (
+    _PROBLEM_STORE,
     generate_practice_problem,
     get_problem_hint,
     evaluate_practice_answer,
@@ -114,122 +100,13 @@ class TestNeuroLabMath(unittest.TestCase):
         for arch in ("rnn", "lstm", "gru", "seq2seq"):
             prob = generate_practice_problem(arch=arch, difficulty="challenge", seed=123)
             pid = prob["problem_id"]
+            # Clear in-memory cache to verify DB fallback loads persisted problem
+            _PROBLEM_STORE.clear()
             self.assertIsNotNone(get_problem_hint(pid))
 
             eval_res = evaluate_practice_answer(pid, user_answer=0.0, tolerance=0.02)
             self.assertIsNotNone(eval_res)
             self.assertIn("steps", eval_res)
-
-    def test_auth_register_login_and_progress_persistence(self):
-        init_db()
-        with Session(engine) as session:
-            reg = register(
-                RegisterRequest(
-                    username="test_student",
-                    email="student@example.com",
-                    password="secret123",
-                    display_name="Test Student",
-                ),
-                session,
-            )
-            token = reg["token"]
-            self.assertEqual(reg["user"]["username"], "test_student")
-            self.assertEqual(reg["user"]["email"], "student@example.com")
-            self.assertEqual(reg["progress"]["problemsSolved"], 0)
-
-            # Duplicate username rejected
-            with self.assertRaises(HTTPException) as dup_ctx:
-                register(
-                    RegisterRequest(
-                        username="test_student",
-                        email="other@example.com",
-                        password="otherpassword",
-                    ),
-                    session,
-                )
-            self.assertEqual(dup_ctx.exception.status_code, 409)
-
-            # Duplicate email rejected
-            with self.assertRaises(HTTPException) as dup_email_ctx:
-                register(
-                    RegisterRequest(
-                        username="another_student",
-                        email="STUDENT@example.com",
-                        password="otherpassword",
-                    ),
-                    session,
-                )
-            self.assertEqual(dup_email_ctx.exception.status_code, 409)
-
-            # Invalid email rejected
-            with self.assertRaises(HTTPException) as bad_email_ctx:
-                register(
-                    RegisterRequest(
-                        username="bad_email_user",
-                        email="not-an-email",
-                        password="otherpassword",
-                    ),
-                    session,
-                )
-            self.assertEqual(bad_email_ctx.exception.status_code, 400)
-
-            # Wrong password rejected
-            with self.assertRaises(HTTPException) as bad_pw_ctx:
-                login(LoginRequest(identifier="student@example.com", password="wrong"), session)
-            self.assertEqual(bad_pw_ctx.exception.status_code, 401)
-
-            # Authenticate via Bearer token and save progress
-            current_user = get_current_user(authorization=f"Bearer {token}", session=session)
-            updated = update_progress(
-                ProgressPayload(
-                    simulationsRun=3,
-                    problemsSolved=2,
-                    problemsAttempted=4,
-                    completedTopics=["intro-rnn", "lstm-arch"],
-                    recentSimulations=[
-                        RecentSimulationItem(
-                            id="sim-1",
-                            arch="rnn",
-                            title="RNN Sequence (3 steps)",
-                            summary="final h(3) = 0.5000",
-                            timestamp="2026-12-01T00:00:00Z",
-                        )
-                    ],
-                ),
-                user=current_user,
-                session=session,
-            )
-            self.assertEqual(updated["problemsSolved"], 2)
-
-        # New session + fresh login by email and username restores saved progress
-        with Session(engine) as session2:
-            logged_in_email = login(
-                LoginRequest(identifier="STUDENT@example.com", password="secret123"),
-                session2,
-            )
-            self.assertEqual(logged_in_email["progress"]["problemsSolved"], 2)
-
-            logged_in = login(
-                LoginRequest(username="test_student", password="secret123"),
-                session2,
-            )
-            prog = logged_in["progress"]
-            self.assertEqual(prog["simulationsRun"], 3)
-            self.assertEqual(prog["problemsSolved"], 2)
-            self.assertEqual(prog["problemsAttempted"], 4)
-            self.assertEqual(prog["completedTopics"], ["intro-rnn", "lstm-arch"])
-            self.assertEqual(len(prog["recentSimulations"]), 1)
-
-            user2 = get_current_user(
-                authorization=f"Bearer {logged_in['token']}",
-                session=session2,
-            )
-            fetched = get_progress(user=user2, session=session2)
-            self.assertEqual(fetched["problemsSolved"], 2)
-
-            cleared = reset_progress(user=user2, session=session2)
-            self.assertEqual(cleared["problemsSolved"], 0)
-            self.assertEqual(cleared["simulationsRun"], 0)
 
 
 if __name__ == "__main__":

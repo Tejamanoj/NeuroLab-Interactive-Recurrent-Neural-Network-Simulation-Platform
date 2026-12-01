@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BookOpen, CheckCircle2, Circle, HelpCircle } from 'lucide-react'
-import { STATS_UPDATED_EVENT, getStats, toggleTopicCompleted } from '../services/storage'
+import {
+  STATS_UPDATED_EVENT,
+  getStats,
+  loadPageState,
+  savePageState,
+  toggleTopicCompleted,
+} from '../services/storage'
 
 interface Topic {
   id: string
@@ -185,12 +191,17 @@ const TOPICS: Topic[] = [
 
 export default function TheoryCenter() {
   const [searchParams] = useSearchParams()
-  const initialTopic = searchParams.get('topic') || TOPICS[0].id
+  const savedTopic = loadPageState<{ selectedId: string }>('theory').selectedId
+  const initialTopic = searchParams.get('topic') || savedTopic || TOPICS[0].id
   const [selectedId, setSelectedId] = useState<string>(
     TOPICS.some((t) => t.id === initialTopic) ? initialTopic : TOPICS[0].id
   )
   const [completed, setCompleted] = useState<string[]>(() => getStats().completedTopics)
   const [showAnswer, setShowAnswer] = useState(false)
+
+  useEffect(() => {
+    savePageState('theory', { selectedId })
+  }, [selectedId])
 
   useEffect(() => {
     const syncCompleted = () => setCompleted(getStats().completedTopics)

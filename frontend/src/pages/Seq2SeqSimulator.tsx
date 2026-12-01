@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Play, GitBranch, Info, ArrowRight } from 'lucide-react'
-import { getSettings, formatNum, recordSimulation } from '../services/storage'
+import { getSettings, formatNum, loadPageState, recordSimulation, savePageState } from '../services/storage'
 
 interface EncoderStep {
   t: number
@@ -33,14 +33,35 @@ interface Seq2SeqResponse {
   teacher_forcing: boolean
 }
 
+interface PersistedSeq2SeqState {
+  text: string
+  targetText: string
+  useAttention: boolean
+  teacherForcing: boolean
+  result: Seq2SeqResponse | null
+}
+
 export default function Seq2SeqSimulator() {
-  const [text, setText] = useState('I love artificial intelligence')
-  const [targetText, setTargetText] = useState('I love artificial intelligence')
-  const [useAttention, setUseAttention] = useState(true)
-  const [teacherForcing, setTeacherForcing] = useState(false)
-  const [result, setResult] = useState<Seq2SeqResponse | null>(null)
+  const [saved] = useState<Partial<PersistedSeq2SeqState>>(() =>
+    loadPageState<PersistedSeq2SeqState>('seq2seq')
+  )
+  const [text, setText] = useState(saved.text ?? 'I love artificial intelligence')
+  const [targetText, setTargetText] = useState(saved.targetText ?? 'I love artificial intelligence')
+  const [useAttention, setUseAttention] = useState(saved.useAttention ?? true)
+  const [teacherForcing, setTeacherForcing] = useState(saved.teacherForcing ?? false)
+  const [result, setResult] = useState<Seq2SeqResponse | null>(saved.result ?? null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    savePageState<PersistedSeq2SeqState>('seq2seq', {
+      text,
+      targetText,
+      useAttention,
+      teacherForcing,
+      result,
+    })
+  }, [text, targetText, useAttention, teacherForcing, result])
 
   const runSeq2Seq = async () => {
     setLoading(true)

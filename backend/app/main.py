@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .db import init_db
-from .routers import auth, rnn, lstm, gru, seq2seq, practice
+from .routers import rnn, lstm, gru, seq2seq, practice
 
 init_db()
 
@@ -15,7 +15,6 @@ app.add_middleware(
     allow_headers=['*'],
 )
 
-app.include_router(auth.router, prefix='/api/v1/auth')
 app.include_router(rnn.router, prefix='/api/v1/rnn')
 app.include_router(lstm.router, prefix='/api/v1/lstm')
 app.include_router(gru.router, prefix='/api/v1/gru')

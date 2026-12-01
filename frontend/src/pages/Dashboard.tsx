@@ -17,9 +17,7 @@ import {
   Scale,
 } from 'lucide-react'
 import {
-  AUTH_UPDATED_EVENT,
   STATS_UPDATED_EVENT,
-  getAuthSession,
   getSettings,
   getStats,
 } from '../services/storage'
@@ -93,18 +91,12 @@ const TOTAL_THEORY_TOPICS = 15
 export default function Dashboard() {
   const navigate = useNavigate()
   const [stats, setStats] = useState<NeuroLabStats>(getStats())
-  const [session, setSession] = useState(() => getAuthSession())
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null)
 
   useEffect(() => {
     const refreshStats = () => setStats(getStats())
-    const refreshAuth = () => {
-      setSession(getAuthSession())
-      setStats(getStats())
-    }
     refreshStats()
     window.addEventListener(STATS_UPDATED_EVENT, refreshStats)
-    window.addEventListener(AUTH_UPDATED_EVENT, refreshAuth)
 
     const { apiBaseUrl } = getSettings()
     fetch(`${apiBaseUrl}/`)
@@ -113,7 +105,6 @@ export default function Dashboard() {
 
     return () => {
       window.removeEventListener(STATS_UPDATED_EVENT, refreshStats)
-      window.removeEventListener(AUTH_UPDATED_EVENT, refreshAuth)
     }
   }, [])
 
@@ -152,7 +143,7 @@ export default function Dashboard() {
                 : 'Checking simulation engine...'}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              {session ? `Welcome back, ${session.user.displayName}` : 'Welcome to NeuroLab'}
+              Welcome to NeuroLab
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
               Interactive Recurrent Neural Network Simulation Platform. Inspect every

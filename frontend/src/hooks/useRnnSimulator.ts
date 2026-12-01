@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
 import { RnnRunParams, RnnRunResponse, RnnStepOutput } from '../types/simulation'
-import { getSettings, recordSimulation } from '../services/storage'
+import { getSettings, loadPageState, recordSimulation, savePageState } from '../services/storage'
+
+interface PersistedRnnRun {
+  data: RnnRunResponse | null
+  activeStep: number
+}
 
 export function useRnnSimulator() {
-  const [data, setData] = useState<RnnRunResponse | null>(null)
-  const [activeStep, setActiveStep] = useState<number>(0) // 0-indexed into steps
+  const [savedRun] = useState<Partial<PersistedRnnRun>>(() => loadPageState<PersistedRnnRun>('rnn_run'))
+  const [data, setData] = useState<RnnRunResponse | null>(savedRun.data ?? null)
+  const [activeStep, setActiveStep] = useState<number>(savedRun.activeStep ?? 0) // 0-indexed into steps
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
   const [speedMs, setSpeedMs] = useState<number>(() => getSettings().defaultSpeedMs)
   const [loading, setLoading] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    savePageState<PersistedRnnRun>('rnn_run', { data, activeStep })
+  }, [data, activeStep])
 
   async function runSimulation(params: RnnRunParams, autoPlay = true) {
     setLoading(true)

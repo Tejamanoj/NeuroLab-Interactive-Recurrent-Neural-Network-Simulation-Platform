@@ -11,8 +11,9 @@ import {
   STATS_UPDATED_EVENT,
   getSettings,
   getStats,
-  getUserStorageSuffix,
+  loadPageState,
   recordPracticeAttempt,
+  savePageState,
 } from '../services/storage'
 
 interface ParamItem {
@@ -49,21 +50,10 @@ interface PersistedPracticeState {
   evaluation: EvaluationResult | null
 }
 
-function getPracticeStorageKey(): string {
-  return `neurolab_practice_state_v1_${getUserStorageSuffix()}`
-}
-
-function loadPracticeState(): Partial<PersistedPracticeState> {
-  try {
-    const raw = localStorage.getItem(getPracticeStorageKey())
-    return raw ? (JSON.parse(raw) as Partial<PersistedPracticeState>) : {}
-  } catch {
-    return {}
-  }
-}
-
 export default function PracticeLab() {
-  const [initial] = useState<Partial<PersistedPracticeState>>(() => loadPracticeState())
+  const [initial] = useState<Partial<PersistedPracticeState>>(() =>
+    loadPageState<PersistedPracticeState>('practice')
+  )
   const [arch, setArch] = useState<'rnn' | 'lstm' | 'gru' | 'seq2seq'>(initial.arch ?? 'rnn')
   const [difficulty, setDifficulty] = useState<'beginner' | 'intermediate' | 'advanced' | 'challenge'>(
     initial.difficulty ?? 'beginner'
@@ -85,20 +75,15 @@ export default function PracticeLab() {
   }, [])
 
   useEffect(() => {
-    try {
-      const state: PersistedPracticeState = {
-        arch,
-        difficulty,
-        tolerance,
-        problem,
-        hint,
-        answerInput,
-        evaluation,
-      }
-      localStorage.setItem(getPracticeStorageKey(), JSON.stringify(state))
-    } catch {
-      // ignore storage quota errors
-    }
+    savePageState<PersistedPracticeState>('practice', {
+      arch,
+      difficulty,
+      tolerance,
+      problem,
+      hint,
+      answerInput,
+      evaluation,
+    })
   }, [arch, difficulty, tolerance, problem, hint, answerInput, evaluation])
 
   const generateProblem = async () => {

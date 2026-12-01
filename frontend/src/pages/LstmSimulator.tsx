@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Play, Layers, RotateCcw, Shuffle } from 'lucide-react'
 import { motion } from 'framer-motion'
-import { getSettings, formatNum, recordSimulation } from '../services/storage'
+import { getSettings, formatNum, loadPageState, recordSimulation, savePageState } from '../services/storage'
 import { tokenizeAndEncode } from '../utils/textEncoding'
 
 interface LstmResult {
@@ -24,36 +24,111 @@ interface LstmResult {
   h: number
 }
 
+interface PersistedLstmState {
+  inputMode: 'numeric' | 'text'
+  textInput: string
+  textGranularity: 'word' | 'char'
+  selectedTokenIdx: number
+  x: number
+  hPrev: number
+  cPrev: number
+  wfX: number
+  wfH: number
+  bf: number
+  wiX: number
+  wiH: number
+  bi: number
+  wcX: number
+  wcH: number
+  bc: number
+  woX: number
+  woH: number
+  bo: number
+  activeGate: 'all' | 'forget' | 'input' | 'candidate' | 'cell' | 'output'
+  result: LstmResult | null
+}
+
 export default function LstmSimulator() {
-  const [inputMode, setInputMode] = useState<'numeric' | 'text'>('numeric')
-  const [textInput, setTextInput] = useState('memory')
-  const [textGranularity, setTextGranularity] = useState<'word' | 'char'>('word')
-  const [selectedTokenIdx, setSelectedTokenIdx] = useState(0)
+  const [saved] = useState<Partial<PersistedLstmState>>(() => loadPageState<PersistedLstmState>('lstm'))
+  const [inputMode, setInputMode] = useState<'numeric' | 'text'>(saved.inputMode ?? 'numeric')
+  const [textInput, setTextInput] = useState(saved.textInput ?? 'memory')
+  const [textGranularity, setTextGranularity] = useState<'word' | 'char'>(saved.textGranularity ?? 'word')
+  const [selectedTokenIdx, setSelectedTokenIdx] = useState(saved.selectedTokenIdx ?? 0)
 
-  const [x, setX] = useState(0.5)
-  const [hPrev, setHPrev] = useState(0.2)
-  const [cPrev, setCPrev] = useState(0.4)
+  const [x, setX] = useState(saved.x ?? 0.5)
+  const [hPrev, setHPrev] = useState(saved.hPrev ?? 0.2)
+  const [cPrev, setCPrev] = useState(saved.cPrev ?? 0.4)
 
-  const [wfX, setWfX] = useState(0.5)
-  const [wfH, setWfH] = useState(0.5)
-  const [bf, setBf] = useState(0.2)
+  const [wfX, setWfX] = useState(saved.wfX ?? 0.5)
+  const [wfH, setWfH] = useState(saved.wfH ?? 0.5)
+  const [bf, setBf] = useState(saved.bf ?? 0.2)
 
-  const [wiX, setWiX] = useState(0.6)
-  const [wiH, setWiH] = useState(0.4)
-  const [bi, setBi] = useState(0.0)
+  const [wiX, setWiX] = useState(saved.wiX ?? 0.6)
+  const [wiH, setWiH] = useState(saved.wiH ?? 0.4)
+  const [bi, setBi] = useState(saved.bi ?? 0.0)
 
-  const [wcX, setWcX] = useState(0.7)
-  const [wcH, setWcH] = useState(0.3)
-  const [bc, setBc] = useState(0.0)
+  const [wcX, setWcX] = useState(saved.wcX ?? 0.7)
+  const [wcH, setWcH] = useState(saved.wcH ?? 0.3)
+  const [bc, setBc] = useState(saved.bc ?? 0.0)
 
-  const [woX, setWoX] = useState(0.5)
-  const [woH, setWoH] = useState(0.5)
-  const [bo, setBo] = useState(0.1)
+  const [woX, setWoX] = useState(saved.woX ?? 0.5)
+  const [woH, setWoH] = useState(saved.woH ?? 0.5)
+  const [bo, setBo] = useState(saved.bo ?? 0.1)
 
-  const [activeGate, setActiveGate] = useState<'all' | 'forget' | 'input' | 'candidate' | 'cell' | 'output'>('all')
-  const [result, setResult] = useState<LstmResult | null>(null)
+  const [activeGate, setActiveGate] = useState<'all' | 'forget' | 'input' | 'candidate' | 'cell' | 'output'>(
+    saved.activeGate ?? 'all'
+  )
+  const [result, setResult] = useState<LstmResult | null>(saved.result ?? null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    savePageState<PersistedLstmState>('lstm', {
+      inputMode,
+      textInput,
+      textGranularity,
+      selectedTokenIdx,
+      x,
+      hPrev,
+      cPrev,
+      wfX,
+      wfH,
+      bf,
+      wiX,
+      wiH,
+      bi,
+      wcX,
+      wcH,
+      bc,
+      woX,
+      woH,
+      bo,
+      activeGate,
+      result,
+    })
+  }, [
+    inputMode,
+    textInput,
+    textGranularity,
+    selectedTokenIdx,
+    x,
+    hPrev,
+    cPrev,
+    wfX,
+    wfH,
+    bf,
+    wiX,
+    wiH,
+    bi,
+    wcX,
+    wcH,
+    bc,
+    woX,
+    woH,
+    bo,
+    activeGate,
+    result,
+  ])
 
   const randVal = (min = -1, max = 1) =>
     Number((Math.random() * (max - min) + min).toFixed(2))

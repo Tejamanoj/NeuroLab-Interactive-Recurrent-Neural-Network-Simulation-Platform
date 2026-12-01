@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Play, Zap, RotateCcw, Shuffle } from 'lucide-react'
-import { getSettings, formatNum, recordSimulation } from '../services/storage'
+import { getSettings, formatNum, loadPageState, recordSimulation, savePageState } from '../services/storage'
 import { tokenizeAndEncode } from '../utils/textEncoding'
 
 interface GruResult {
@@ -19,31 +19,94 @@ interface GruResult {
   h: number
 }
 
+interface PersistedGruState {
+  inputMode: 'numeric' | 'text'
+  textInput: string
+  textGranularity: 'word' | 'char'
+  selectedTokenIdx: number
+  x: number
+  hPrev: number
+  wzX: number
+  wzH: number
+  bz: number
+  wrX: number
+  wrH: number
+  br: number
+  whX: number
+  whH: number
+  bh: number
+  activeGate: 'all' | 'update' | 'reset' | 'candidate'
+  result: GruResult | null
+}
+
 export default function GruSimulator() {
-  const [inputMode, setInputMode] = useState<'numeric' | 'text'>('numeric')
-  const [textInput, setTextInput] = useState('sequence')
-  const [textGranularity, setTextGranularity] = useState<'word' | 'char'>('word')
-  const [selectedTokenIdx, setSelectedTokenIdx] = useState(0)
+  const [saved] = useState<Partial<PersistedGruState>>(() => loadPageState<PersistedGruState>('gru'))
+  const [inputMode, setInputMode] = useState<'numeric' | 'text'>(saved.inputMode ?? 'numeric')
+  const [textInput, setTextInput] = useState(saved.textInput ?? 'sequence')
+  const [textGranularity, setTextGranularity] = useState<'word' | 'char'>(saved.textGranularity ?? 'word')
+  const [selectedTokenIdx, setSelectedTokenIdx] = useState(saved.selectedTokenIdx ?? 0)
 
-  const [x, setX] = useState(0.5)
-  const [hPrev, setHPrev] = useState(0.3)
+  const [x, setX] = useState(saved.x ?? 0.5)
+  const [hPrev, setHPrev] = useState(saved.hPrev ?? 0.3)
 
-  const [wzX, setWzX] = useState(0.6)
-  const [wzH, setWzH] = useState(0.4)
-  const [bz, setBz] = useState(0.0)
+  const [wzX, setWzX] = useState(saved.wzX ?? 0.6)
+  const [wzH, setWzH] = useState(saved.wzH ?? 0.4)
+  const [bz, setBz] = useState(saved.bz ?? 0.0)
 
-  const [wrX, setWrX] = useState(0.5)
-  const [wrH, setWrH] = useState(0.5)
-  const [br, setBr] = useState(0.0)
+  const [wrX, setWrX] = useState(saved.wrX ?? 0.5)
+  const [wrH, setWrH] = useState(saved.wrH ?? 0.5)
+  const [br, setBr] = useState(saved.br ?? 0.0)
 
-  const [whX, setWhX] = useState(0.7)
-  const [whH, setWhH] = useState(0.3)
-  const [bh, setBh] = useState(0.1)
+  const [whX, setWhX] = useState(saved.whX ?? 0.7)
+  const [whH, setWhH] = useState(saved.whH ?? 0.3)
+  const [bh, setBh] = useState(saved.bh ?? 0.1)
 
-  const [activeGate, setActiveGate] = useState<'all' | 'update' | 'reset' | 'candidate'>('all')
-  const [result, setResult] = useState<GruResult | null>(null)
+  const [activeGate, setActiveGate] = useState<'all' | 'update' | 'reset' | 'candidate'>(
+    saved.activeGate ?? 'all'
+  )
+  const [result, setResult] = useState<GruResult | null>(saved.result ?? null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    savePageState<PersistedGruState>('gru', {
+      inputMode,
+      textInput,
+      textGranularity,
+      selectedTokenIdx,
+      x,
+      hPrev,
+      wzX,
+      wzH,
+      bz,
+      wrX,
+      wrH,
+      br,
+      whX,
+      whH,
+      bh,
+      activeGate,
+      result,
+    })
+  }, [
+    inputMode,
+    textInput,
+    textGranularity,
+    selectedTokenIdx,
+    x,
+    hPrev,
+    wzX,
+    wzH,
+    bz,
+    wrX,
+    wrH,
+    br,
+    whX,
+    whH,
+    bh,
+    activeGate,
+    result,
+  ])
 
   const randVal = (min = -1, max = 1) =>
     Number((Math.random() * (max - min) + min).toFixed(2))

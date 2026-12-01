@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Play,
   Pause,
@@ -21,7 +21,21 @@ import {
 } from 'recharts'
 import { useRnnSimulator } from '../hooks/useRnnSimulator'
 import RnnUnrolledDiagram from '../components/visualizations/RnnUnrolledDiagram'
-import { formatNum } from '../services/storage'
+import { formatNum, loadPageState, savePageState } from '../services/storage'
+
+interface PersistedRnnParams {
+  inputMode: 'numeric' | 'text'
+  textInput: string
+  textGranularity: 'word' | 'char'
+  tokenLabels: string[]
+  inputs: number[]
+  hInit: number
+  Wxh: number
+  Whh: number
+  bh: number
+  Why: number
+  by: number
+}
 
 export default function RnnSimulator() {
   const {
@@ -41,18 +55,35 @@ export default function RnnSimulator() {
     togglePlay,
   } = useRnnSimulator()
 
-  const [inputMode, setInputMode] = useState<'numeric' | 'text'>('numeric')
-  const [textInput, setTextInput] = useState<string>('I love deep learning')
-  const [textGranularity, setTextGranularity] = useState<'word' | 'char'>('word')
-  const [tokenLabels, setTokenLabels] = useState<string[]>([])
+  const [saved] = useState<Partial<PersistedRnnParams>>(() => loadPageState<PersistedRnnParams>('rnn_params'))
+  const [inputMode, setInputMode] = useState<'numeric' | 'text'>(saved.inputMode ?? 'numeric')
+  const [textInput, setTextInput] = useState<string>(saved.textInput ?? 'I love deep learning')
+  const [textGranularity, setTextGranularity] = useState<'word' | 'char'>(saved.textGranularity ?? 'word')
+  const [tokenLabels, setTokenLabels] = useState<string[]>(saved.tokenLabels ?? [])
 
-  const [inputs, setInputs] = useState<number[]>([0.5, -0.4, 1.0, 0.2])
-  const [hInit, setHInit] = useState<number>(0.0)
-  const [Wxh, setWxh] = useState<number>(0.8)
-  const [Whh, setWhh] = useState<number>(0.5)
-  const [bh, setBh] = useState<number>(0.1)
-  const [Why, setWhy] = useState<number>(1.2)
-  const [by, setBy] = useState<number>(-0.1)
+  const [inputs, setInputs] = useState<number[]>(saved.inputs ?? [0.5, -0.4, 1.0, 0.2])
+  const [hInit, setHInit] = useState<number>(saved.hInit ?? 0.0)
+  const [Wxh, setWxh] = useState<number>(saved.Wxh ?? 0.8)
+  const [Whh, setWhh] = useState<number>(saved.Whh ?? 0.5)
+  const [bh, setBh] = useState<number>(saved.bh ?? 0.1)
+  const [Why, setWhy] = useState<number>(saved.Why ?? 1.2)
+  const [by, setBy] = useState<number>(saved.by ?? -0.1)
+
+  useEffect(() => {
+    savePageState<PersistedRnnParams>('rnn_params', {
+      inputMode,
+      textInput,
+      textGranularity,
+      tokenLabels,
+      inputs,
+      hInit,
+      Wxh,
+      Whh,
+      bh,
+      Why,
+      by,
+    })
+  }, [inputMode, textInput, textGranularity, tokenLabels, inputs, hInit, Wxh, Whh, bh, Why, by])
 
   const randVal = (min = -1, max = 1) =>
     Number((Math.random() * (max - min) + min).toFixed(2))

@@ -1,17 +1,10 @@
-import {
-  ArchitectureId,
-  AuthSession,
-  NeuroLabSettings,
-  NeuroLabStats,
-} from '../types/simulation'
+import { ArchitectureId, NeuroLabSettings, NeuroLabStats } from '../types/simulation'
 
 const SETTINGS_KEY = 'neurolab_settings_v1'
 const STATS_KEY = 'neurolab_stats_v1'
-const AUTH_KEY = 'neurolab_auth_v1'
-const GUEST_KEY = 'neurolab_guest_v1'
+const PAGE_STATE_PREFIX = 'neurolab_page_state_v1_'
 
 export const STATS_UPDATED_EVENT = 'neurolab:stats-updated'
-export const AUTH_UPDATED_EVENT = 'neurolab:auth-updated'
 
 const envApiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '')
 
@@ -32,69 +25,6 @@ export const DEFAULT_STATS: NeuroLabStats = {
 
 function emitStatsUpdated(): void {
   window.dispatchEvent(new Event(STATS_UPDATED_EVENT))
-}
-
-function emitAuthUpdated(): void {
-  window.dispatchEvent(new Event(AUTH_UPDATED_EVENT))
-}
-
-export function getAuthSession(): AuthSession | null {
-  try {
-    const raw = localStorage.getItem(AUTH_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as AuthSession
-    if (!parsed?.token || !parsed?.user?.username) return null
-    return parsed
-  } catch {
-    return null
-  }
-}
-
-export function isGuestMode(): boolean {
-  try {
-    return localStorage.getItem(GUEST_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-export function isAuthenticatedOrGuest(): boolean {
-  return Boolean(getAuthSession()) || isGuestMode()
-}
-
-export function getUserStorageSuffix(): string {
-  const session = getAuthSession()
-  return session ? `user_${session.user.username}` : 'guest'
-}
-
-function getStatsKey(): string {
-  const session = getAuthSession()
-  return session ? `${STATS_KEY}_${session.user.username}` : STATS_KEY
-}
-
-function saveStatsLocal(stats: NeuroLabStats): void {
-  localStorage.setItem(getStatsKey(), JSON.stringify(stats))
-  emitStatsUpdated()
-}
-
-function hasAnyProgress(stats: NeuroLabStats): boolean {
-  return (
-    stats.simulationsRun > 0 ||
-    stats.problemsAttempted > 0 ||
-    stats.problemsSolved > 0 ||
-    stats.completedTopics.length > 0 ||
-    stats.recentSimulations.length > 0
-  )
-}
-
-function normalizeStats(raw: Partial<NeuroLabStats> | null | undefined): NeuroLabStats {
-  return {
-    simulationsRun: Number(raw?.simulationsRun) || 0,
-    problemsSolved: Number(raw?.problemsSolved) || 0,
-    problemsAttempted: Number(raw?.problemsAttempted) || 0,
-    completedTopics: Array.isArray(raw?.completedTopics) ? raw.completedTopics : [],
-    recentSimulations: Array.isArray(raw?.recentSimulations) ? raw.recentSimulations : [],
-  }
 }
 
 export function getSettings(): NeuroLabSettings {
@@ -127,7 +57,7 @@ export function saveSettings(settings: NeuroLabSettings): void {
 
 export function getStats(): NeuroLabStats {
   try {
-    const raw = localStorage.getItem(getStatsKey())
+    const raw = localStorage.getItem(STATS_KEY)
     if (!raw) return DEFAULT_STATS
     return { ...DEFAULT_STATS, ...JSON.parse(raw) }
   } catch {
@@ -135,145 +65,8 @@ export function getStats(): NeuroLabStats {
   }
 }
 
-async function pushProgressToServer(stats: NeuroLabStats): Promise<void> {
-  const session = getAuthSession()
-  if (!session) return
-  try {
-    const { apiBaseUrl } = getSettings()
-    const resp = await fetch(`${apiBaseUrl}/api/v1/auth/progress`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.token}`,
-      },
-      body: JSON.stringify(stats),
-    })
-    if (resp.status === 401) {
-      localStorage.removeItem(AUTH_KEY)
-      emitAuthUpdated()
-    }
-  } catch {
-    // Local cache preserves stats if backend is temporarily offline/sleeping
-  }
-}
-
-export async function syncProgressFromServer(): Promise<NeuroLabStats | null> {
-  const session = getAuthSession()
-  if (!session) return null
-  try {
-    const { apiBaseUrl } = getSettings()
-    const resp = await fetch(`${apiBaseUrl}/api/v1/auth/progress`, {
-      headers: {
-        Authorization: `Bearer ${session.token}`,
-      },
-    })
-    if (resp.status === 401) {
-      localStorage.removeItem(AUTH_KEY)
-      emitAuthUpdated()
-      return null
-    }
-    if (!resp.ok) return null
-    const remote = normalizeStats(await resp.json())
-    const local = getStats()
-
-    // If remote is empty (e.g. ephemeral disk restart) while browser kept progress for this user, restore it upstream
-    if (!hasAnyProgress(remote) && hasAnyProgress(local)) {
-      void pushProgressToServer(local)
-      return local
-    }
-
-    saveStatsLocal(remote)
-    return remote
-  } catch {
-    return null
-  }
-}
-
-async function handleAuthSuccess(data: {
-  token: string
-  user: AuthSession['user']
-  progress?: Partial<NeuroLabStats>
-}): Promise<AuthSession> {
-  const session: AuthSession = { token: data.token, user: data.user }
-  localStorage.setItem(AUTH_KEY, JSON.stringify(session))
-  localStorage.removeItem(GUEST_KEY)
-
-  const remote = normalizeStats(data.progress)
-  const existingUserLocal = getStats()
-  if (hasAnyProgress(remote) || !hasAnyProgress(existingUserLocal)) {
-    saveStatsLocal(remote)
-  } else {
-    void pushProgressToServer(existingUserLocal)
-  }
-
-  emitAuthUpdated()
-  return session
-}
-
-async function parseErrorMessage(resp: Response, fallback: string): Promise<string> {
-  try {
-    const body = await resp.json()
-    if (typeof body?.detail === 'string') return body.detail
-  } catch {
-    // ignore non-JSON body
-  }
-  return `${fallback} (HTTP ${resp.status})`
-}
-
-export async function registerUser(
-  username: string,
-  email: string,
-  password: string,
-  displayName?: string
-): Promise<AuthSession> {
-  const { apiBaseUrl } = getSettings()
-  const resp = await fetch(`${apiBaseUrl}/api/v1/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      username: username.trim(),
-      email: email.trim(),
-      password,
-      display_name: displayName?.trim() || undefined,
-    }),
-  })
-  if (!resp.ok) {
-    throw new Error(await parseErrorMessage(resp, 'Registration failed'))
-  }
-  const data = await resp.json()
-  return handleAuthSuccess(data)
-}
-
-export async function loginUser(identifier: string, password: string): Promise<AuthSession> {
-  const { apiBaseUrl } = getSettings()
-  const cleaned = identifier.trim()
-  const resp = await fetch(`${apiBaseUrl}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      identifier: cleaned,
-      username: cleaned,
-      password,
-    }),
-  })
-  if (!resp.ok) {
-    throw new Error(await parseErrorMessage(resp, 'Login failed'))
-  }
-  const data = await resp.json()
-  return handleAuthSuccess(data)
-}
-
-export function continueAsGuest(): void {
-  localStorage.removeItem(AUTH_KEY)
-  localStorage.setItem(GUEST_KEY, '1')
-  emitAuthUpdated()
-  emitStatsUpdated()
-}
-
-export function logoutUser(): void {
-  localStorage.removeItem(AUTH_KEY)
-  localStorage.removeItem(GUEST_KEY)
-  emitAuthUpdated()
+function saveStats(stats: NeuroLabStats): void {
+  localStorage.setItem(STATS_KEY, JSON.stringify(stats))
   emitStatsUpdated()
 }
 
@@ -291,8 +84,7 @@ export function recordSimulation(arch: ArchitectureId, title: string, summary: s
     simulationsRun: stats.simulationsRun + 1,
     recentSimulations: [entry, ...stats.recentSimulations].slice(0, 8),
   }
-  saveStatsLocal(updated)
-  void pushProgressToServer(updated)
+  saveStats(updated)
 }
 
 export function recordPracticeAttempt(correct: boolean): void {
@@ -302,8 +94,7 @@ export function recordPracticeAttempt(correct: boolean): void {
     problemsAttempted: stats.problemsAttempted + 1,
     problemsSolved: stats.problemsSolved + (correct ? 1 : 0),
   }
-  saveStatsLocal(updated)
-  void pushProgressToServer(updated)
+  saveStats(updated)
 }
 
 export function toggleTopicCompleted(topicId: string): NeuroLabStats {
@@ -313,20 +104,39 @@ export function toggleTopicCompleted(topicId: string): NeuroLabStats {
     ? stats.completedTopics.filter((id) => id !== topicId)
     : [...stats.completedTopics, topicId]
   const updated: NeuroLabStats = { ...stats, completedTopics }
-  saveStatsLocal(updated)
-  void pushProgressToServer(updated)
+  saveStats(updated)
   return updated
 }
 
 export function resetAllProgress(): void {
-  saveStatsLocal(DEFAULT_STATS)
-  const session = getAuthSession()
-  if (session) {
-    const { apiBaseUrl } = getSettings()
-    void fetch(`${apiBaseUrl}/api/v1/auth/progress/reset`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${session.token}` },
-    }).catch(() => {})
+  localStorage.removeItem(STATS_KEY)
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && (k.startsWith(PAGE_STATE_PREFIX) || k.startsWith('neurolab_practice_state_v1'))) {
+        localStorage.removeItem(k)
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  emitStatsUpdated()
+}
+
+export function loadPageState<T>(pageId: string): Partial<T> {
+  try {
+    const raw = localStorage.getItem(`${PAGE_STATE_PREFIX}${pageId}`)
+    return raw ? (JSON.parse(raw) as Partial<T>) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function savePageState<T>(pageId: string, state: T): void {
+  try {
+    localStorage.setItem(`${PAGE_STATE_PREFIX}${pageId}`, JSON.stringify(state))
+  } catch {
+    // ignore storage quota errors
   }
 }
 
