@@ -14,7 +14,9 @@ import { continueAsGuest, loginUser, registerUser } from '../services/storage'
 export default function Login() {
   const navigate = useNavigate()
   const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [identifier, setIdentifier] = useState('')
   const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -25,17 +27,22 @@ export default function Login() {
     e.preventDefault()
     setError(null)
 
-    if (!username.trim() || !password) {
-      setError('Please enter both username and password.')
+    if (mode === 'login') {
+      if (!identifier.trim() || !password) {
+        setError('Please enter your email or username and password.')
+        return
+      }
+    } else if (!username.trim() || !email.trim() || !password) {
+      setError('Please enter username, email, and password.')
       return
     }
 
     setLoading(true)
     try {
       if (mode === 'login') {
-        await loginUser(username, password)
+        await loginUser(identifier, password)
       } else {
-        await registerUser(username, password, displayName)
+        await registerUser(username, email, password, displayName)
       }
       navigate('/dashboard', { replace: true })
     } catch (err: unknown) {
@@ -70,7 +77,7 @@ export default function Login() {
           </div>
           <h1 className="text-2xl font-bold text-white tracking-tight">NeuroLab</h1>
           <p className="text-xs text-slate-400 max-w-xs">
-            Sign in to save your solved problems, simulations, and learning progress across sessions.
+            Sign in with your email or username to keep your solved problems, simulations, and progress saved.
           </p>
         </div>
 
@@ -113,37 +120,63 @@ export default function Login() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-slate-300">Username</span>
-            <input
-              type="text"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="e.g. tejamanoj"
-              className="neuro-input !font-sans"
-              required
-            />
-            {mode === 'register' && (
-              <span className="block text-[11px] text-slate-500">
-                3–32 characters: letters, numbers, _ or -
-              </span>
-            )}
-          </label>
-
-          {mode === 'register' && (
+          {mode === 'login' ? (
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-slate-300">
-                Display Name <span className="text-slate-500">(optional)</span>
-              </span>
+              <span className="text-xs font-medium text-slate-300">Email or Username</span>
               <input
                 type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="e.g. Teja Manoj"
+                autoComplete="username"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="e.g. name@gmail.com or tejamanoj"
                 className="neuro-input !font-sans"
+                required
               />
             </label>
+          ) : (
+            <>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-slate-300">Email</span>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. name@gmail.com"
+                  className="neuro-input !font-sans"
+                  required
+                />
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-slate-300">Username</span>
+                <input
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="e.g. tejamanoj"
+                  className="neuro-input !font-sans"
+                  required
+                />
+                <span className="block text-[11px] text-slate-500">
+                  3–32 characters: letters, numbers, _ or -
+                </span>
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-slate-300">
+                  Display Name <span className="text-slate-500">(optional)</span>
+                </span>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="e.g. Teja Manoj"
+                  className="neuro-input !font-sans"
+                />
+              </label>
+            </>
           )}
 
           <label className="block space-y-1.5">

@@ -46,6 +46,7 @@ export interface NeuroLabSettings {
 export interface AuthUser {
   id: number
   username: string
+  email?: string | null
   displayName: string
 }
 

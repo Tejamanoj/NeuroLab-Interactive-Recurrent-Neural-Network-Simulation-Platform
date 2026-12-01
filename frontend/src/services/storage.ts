@@ -222,6 +222,7 @@ async function parseErrorMessage(resp: Response, fallback: string): Promise<stri
 
 export async function registerUser(
   username: string,
+  email: string,
   password: string,
   displayName?: string
 ): Promise<AuthSession> {
@@ -231,6 +232,7 @@ export async function registerUser(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       username: username.trim(),
+      email: email.trim(),
       password,
       display_name: displayName?.trim() || undefined,
     }),
@@ -242,13 +244,15 @@ export async function registerUser(
   return handleAuthSuccess(data)
 }
 
-export async function loginUser(username: string, password: string): Promise<AuthSession> {
+export async function loginUser(identifier: string, password: string): Promise<AuthSession> {
   const { apiBaseUrl } = getSettings()
+  const cleaned = identifier.trim()
   const resp = await fetch(`${apiBaseUrl}/api/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      username: username.trim(),
+      identifier: cleaned,
+      username: cleaned,
       password,
     }),
   })

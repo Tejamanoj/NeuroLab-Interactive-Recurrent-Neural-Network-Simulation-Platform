@@ -126,6 +126,7 @@ class TestNeuroLabMath(unittest.TestCase):
             reg = register(
                 RegisterRequest(
                     username="test_student",
+                    email="student@example.com",
                     password="secret123",
                     display_name="Test Student",
                 ),
@@ -133,19 +134,48 @@ class TestNeuroLabMath(unittest.TestCase):
             )
             token = reg["token"]
             self.assertEqual(reg["user"]["username"], "test_student")
+            self.assertEqual(reg["user"]["email"], "student@example.com")
             self.assertEqual(reg["progress"]["problemsSolved"], 0)
 
             # Duplicate username rejected
             with self.assertRaises(HTTPException) as dup_ctx:
                 register(
-                    RegisterRequest(username="test_student", password="otherpassword"),
+                    RegisterRequest(
+                        username="test_student",
+                        email="other@example.com",
+                        password="otherpassword",
+                    ),
                     session,
                 )
             self.assertEqual(dup_ctx.exception.status_code, 409)
 
+            # Duplicate email rejected
+            with self.assertRaises(HTTPException) as dup_email_ctx:
+                register(
+                    RegisterRequest(
+                        username="another_student",
+                        email="STUDENT@example.com",
+                        password="otherpassword",
+                    ),
+                    session,
+                )
+            self.assertEqual(dup_email_ctx.exception.status_code, 409)
+
+            # Invalid email rejected
+            with self.assertRaises(HTTPException) as bad_email_ctx:
+                register(
+                    RegisterRequest(
+                        username="bad_email_user",
+                        email="not-an-email",
+                        password="otherpassword",
+                    ),
+                    session,
+                )
+            self.assertEqual(bad_email_ctx.exception.status_code, 400)
+
             # Wrong password rejected
             with self.assertRaises(HTTPException) as bad_pw_ctx:
-                login(LoginRequest(username="test_student", password="wrong"), session)
+                login(LoginRequest(identifier="student@example.com", password="wrong"), session)
             self.assertEqual(bad_pw_ctx.exception.status_code, 401)
 
             # Authenticate via Bearer token and save progress
@@ -171,8 +201,14 @@ class TestNeuroLabMath(unittest.TestCase):
             )
             self.assertEqual(updated["problemsSolved"], 2)
 
-        # New session + fresh login restores saved progress
+        # New session + fresh login by email and username restores saved progress
         with Session(engine) as session2:
+            logged_in_email = login(
+                LoginRequest(identifier="STUDENT@example.com", password="secret123"),
+                session2,
+            )
+            self.assertEqual(logged_in_email["progress"]["problemsSolved"], 2)
+
             logged_in = login(
                 LoginRequest(username="test_student", password="secret123"),
                 session2,

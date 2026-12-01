@@ -16,6 +16,7 @@ from ..db import AppConfig, User, UserProgress, get_session, utc_now_iso
 router = APIRouter(tags=["Auth & Progress"])
 
 USERNAME_RE = re.compile(r"^[a-z0-9_-]{3,32}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60  # 30 days
 
 
@@ -98,12 +99,14 @@ def verify_access_token(token: str, secret: str) -> Optional[Dict[str, Any]]:
 
 class RegisterRequest(BaseModel):
     username: str = Field(..., min_length=3, max_length=32)
+    email: str = Field(..., min_length=5, max_length=120)
     password: str = Field(..., min_length=4, max_length=128)
     display_name: Optional[str] = Field(default=None, max_length=64)
 
 
 class LoginRequest(BaseModel):
-    username: str = Field(..., min_length=1, max_length=64)
+    identifier: Optional[str] = Field(default=None, max_length=120)
+    username: Optional[str] = Field(default=None, max_length=120)
     password: str = Field(..., min_length=1, max_length=128)
 
 
@@ -127,6 +130,7 @@ def _serialize_user(user: User) -> Dict[str, Any]:
     return {
         "id": user.id,
         "username": user.username,
+        "email": user.email,
         "displayName": user.display_name or user.username,
     }
 
@@ -188,19 +192,30 @@ def get_current_user(
 @router.post("/register")
 def register(req: RegisterRequest, session: Session = Depends(get_session)):
     username = req.username.strip().lower()
+    email = req.email.strip().lower()
     if not USERNAME_RE.match(username):
         raise HTTPException(
             status_code=400,
             detail="Username must be 3-32 characters (letters, numbers, _ or -).",
         )
+    if not EMAIL_RE.match(email):
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid email address.",
+        )
 
-    existing = session.exec(select(User).where(User.username == username)).first()
-    if existing:
+    existing_username = session.exec(select(User).where(User.username == username)).first()
+    if existing_username:
         raise HTTPException(status_code=409, detail="Username is already taken.")
+
+    existing_email = session.exec(select(User).where(User.email == email)).first()
+    if existing_email:
+        raise HTTPException(status_code=409, detail="Email is already registered.")
 
     display_name = (req.display_name or "").strip() or req.username.strip()
     user = User(
         username=username,
+        email=email,
         display_name=display_name,
         password_hash=hash_password(req.password),
     )
@@ -221,10 +236,17 @@ def register(req: RegisterRequest, session: Session = Depends(get_session)):
 
 @router.post("/login")
 def login(req: LoginRequest, session: Session = Depends(get_session)):
-    username = req.username.strip().lower()
-    user = session.exec(select(User).where(User.username == username)).first()
+    ident = (req.identifier or req.username or "").strip().lower()
+    if not ident:
+        raise HTTPException(status_code=400, detail="Please enter your email or username.")
+
+    if "@" in ident:
+        user = session.exec(select(User).where(User.email == ident)).first()
+    else:
+        user = session.exec(select(User).where(User.username == ident)).first()
+
     if not user or not verify_password(req.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid username or password.")
+        raise HTTPException(status_code=401, detail="Invalid email/username or password.")
 
     prog = _get_or_create_progress(session, user.id)  # type: ignore[arg-type]
     secret = _get_auth_secret(session)
